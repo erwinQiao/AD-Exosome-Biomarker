@@ -1,7 +1,27 @@
+#=============================================================================
+# 03 - Visualisation of DEGs: volcano plots, heatmaps and Venn diagram
+#=============================================================================
+# Purpose:
+#   Produce the main DEG overview figures: volcano plots (AL and ANL vs
+#   Normal), hierarchical-clustering heatmaps of DEGs with group annotation,
+#   and a Venn diagram of DEG overlap with the exosome gene list.
+#
+# Inputs (in-memory objects from scripts 01-02):
+#   - AL_Normal / ANL_Normal       : limma tables with direction labels
+#   - DEG_AL_Normal / DEG_ANL_Normal : significant DEGs only
+#   - AL_genecard / ANL_genecard   : exosome-related DEGs (AL / ANL)
+#   - common_genecard              : exosome DEGs shared by AL and ANL
+#   - exosome_gene                 : full exosome gene list (data frame)
+#   - count_combat                 : batch-corrected expression matrix
+#   - coldata                      : sample metadata (type, batch)
+#
+# Outputs:
+#   - Figures rendered to the active device (pdf export commented out)
+#=============================================================================
 
-#-------------------------
-#   01 Volcano plot
-#-------------------------
+#-------------------------------------------------------------
+#   01 Volcano plots
+#-------------------------------------------------------------
 
 plot_volcano <- function(df,logFC_cutoff = 1,p_cutoff = 0.05,
                          merge_gene = NULL,
@@ -29,21 +49,25 @@ plot_volcano <- function(df,logFC_cutoff = 1,p_cutoff = 0.05,
   return(p)
 }
 
-# AL
+# AL vs Normal - label exosome-related DEGs
+#pdf(file = "AL_volcano.pdf", width = 8,height = 6)
 plot_volcano(df = AL_Normal,merge_gene = AL_genecard,
              xlab = "Log2FoldChange (AL vs Normal)")
 
 
-# ANL
+# ANL vs Normal - label exosome-related DEGs (threshold |log2FC| > 0.7)
 #pdf(file = "ANL_volcano.pdf", width = 8,height = 6)
 plot_volcano(df = ANL_Normal, merge_gene = ANL_genecard,
              xlab = "Log2FoldChange (ANL vs Normal)",
              logFC_cutoff = 0.7)
 
-#-------------------------
-#   02 heatmap plot
-#-------------------------
+#-------------------------------------------------------------
+#   02 DEG heatmaps (ComplexHeatmap)
+#-------------------------------------------------------------
 
+# General-purpose DEG heatmap: rows = DEGs (split by regulation direction),
+# columns = samples (split by group), z-scored expression.
+# Samples are matched to metadata via the `geo_accession` column of coldata.
 plot_deg_heatmap <- function(
   count_mat,
   coldata,
@@ -143,7 +167,7 @@ plot_deg_heatmap <- function(
   return(ht)
 }
 
-# AL
+# AL vs Normal
 #pdf(file = "AL_heatmap.pdf", width = 8,height = 6)
 p1 <- plot_deg_heatmap(count_mat = count_combat,coldata = coldata,
                  deg_df = DEG_AL_Normal,
@@ -155,7 +179,8 @@ draw(p1, heatmap_legend_side = "bottom",
      annotation_legend_side = "bottom",
      legend_grouping = "original",merge_legends=TRUE)
 #dev.off()
-# ANL
+
+# ANL vs Normal
 #pdf(file = "ANL_heatmap.pdf", width = 8,height = 6)
 p2 <- plot_deg_heatmap(count_mat = count_combat,coldata = coldata,
                  deg_df = DEG_ANL_Normal,
@@ -168,16 +193,17 @@ draw(p2, heatmap_legend_side = "bottom",
      legend_grouping = "original",merge_legends=TRUE)
 #dev.off()
 
-#-------------------------
-#   03 Veen plot
-#-------------------------
+#-------------------------------------------------------------
+#   03 Venn diagram (DEGs x exosome gene list)
+#-------------------------------------------------------------
 
 library(VennDiagram)
 
+# Three sets: AL DEGs, ANL DEGs, exosome-related genes
 gene_list <- list(
   A = DEG_AL_Normal$Gene,
   B = DEG_ANL_Normal$Gene,
-  C = GeneCard_gene$Gene
+  C = exosome_gene$Gene
 )
 futile.logger::flog.threshold(futile.logger::ERROR, name = "VennDiagramLogger")
 VennDiagram<-venn.diagram (
