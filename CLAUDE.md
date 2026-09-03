@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-R bioinformatics pipeline identifying exosome-derived diagnostic biomarkers for atopic dermatitis (AD) by integrating bulk RNA-seq (GEO) and scRNA-seq (PRJNA614539) data. Final biomarkers: AL group — KIF14, SVIP, ADAM19, CYP2J2, EZH2; ANL group — B3GAT3, UPK1A, NT5C.
+R bioinformatics pipeline identifying exosome-derived diagnostic biomarkers for atopic dermatitis (AD) by integrating bulk RNA-seq (GEO) and scRNA-seq (PRJNA614539) data. Final biomarkers: AL group — KIF14, SVIP, ADAM19, CYP2J2, EZH2; ANL group — B3GAT3, NT5C.
 
 ## Running the Pipeline
 

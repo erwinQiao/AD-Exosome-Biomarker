@@ -1,7 +1,7 @@
 library(patchwork)
-# feature
-# "EZH2","ANPEP","SNX18","JAK3"
-# "B4GALT1", "KRT9", "MYC", "CD55"
+# Final diagnostic panels (from script 05):
+#   AL : KIF14, SVIP, ADAM19, CYP2J2, EZH2
+#   ANL: B3GAT3, NT5C
 #pdf(file = "AL_feature_violin.pdf",width = 7,height = 5.5)
 FeatureStatPlot(
   srt = scemerge_sub, group.by = "groups",
@@ -18,7 +18,7 @@ FeatureStatPlot(
 #pdf(file = "ANL_feature_violin.pdf",width = 7,height = 5.5)
 FeatureStatPlot(
   srt = scemerge_sub, group.by = "groups",
-  stat.by = c("B3GAT3", "UPK1A", "NT5C"), add_box = TRUE,
+  stat.by = c("B3GAT3", "NT5C"), add_box = TRUE,
   comparisons = list(
     c("ANL", "Normal")
   )

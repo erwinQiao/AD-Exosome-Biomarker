@@ -158,11 +158,14 @@ plot_go <-function(df){
 }
 
 # AL
+#pdf(file = "AL_GO.pdf",width = 8,height = 5)
 plot_go(AL_ego_result)
+#dev.off()
 
 # ANL
 #pdf(file = "ANL_GO.pdf",width = 8,height = 5)
 plot_go(ANL_ego_result)
+#dev.off()
 
 #-------------------------------------------------------------
 #   03 KEGG pathway enrichment
@@ -197,3 +200,65 @@ AL_kegg_res <- KEGG_Enrich(AL_genecard)
 
 #ANL
 ANL_kegg_res <- KEGG_Enrich(ANL_genecard)
+
+#------------------------
+# KEGG plot
+#------------------------
+kk_dt <- as.data.frame(AL_kegg_res)
+kk_dt <- kk_dt[kk_dt$category != "Human Diseases",]
+kk_dt <- na.omit(kk_dt)
+
+kk_dt_top10 <- kk_dt[order(kk_dt$p.adjust), ][1:min(10, nrow(kk_dt)), ]
+kk_dt_top10$GeneRatio
+dt <- kk_dt_top10
+
+library(ggplot2)
+library(stringr)
+mytheme = theme(axis.text.x = element_text(hjust = 0.5,size = 20), 
+                axis.text.y = element_text(size = 20), 
+                axis.title.x = element_text(size = 20), 
+                axis.title.y = element_text(size = 20), 
+                #axis.line = element_line(size = 1),#坐标轴粗细
+                plot.margin = unit(c(1,1,1,1), "cm"),#画布边缘距离上(top)、右(right)、下(bottom)、左(left) 
+                plot.title = element_text(hjust = 0.5,size =  22),
+                legend.title = element_text(size = 22), 
+                legend.text = element_text(size = 22), 
+                legend.position = "right",
+                legend.background = element_rect(fill = 'transparent'))
+
+#GeneRatio改为小数
+dt$GeneRatio <- as.numeric(str_extract(dt$GeneRatio, "^[0-9]+")) /
+  as.numeric(str_extract(dt$GeneRatio, "(?<=/)[0-9]+"))
+dt$richFactor <- dt$Count / as.numeric(sub("/\\d+", "", dt$BgRatio))
+dt2 <- dt[order(dt$GeneRatio),]
+dt2$Description <- factor(dt2$Description,levels = dt2$Description)  
+
+# plot
+p_kegg <- ggplot(data = dt2, aes(x = Description, y = GeneRatio, fill = -log10(pvalue))) +
+  geom_point(aes(size = Count), shape = 21, colour = "black") + # 绘制散点
+  labs(
+    x = NULL, 
+    y = "GeneRatio", 
+    title = "KEGG Enrichment", 
+    fill = bquote("-"~Log[10]~"(Pvalue)"),
+    size = "Gene Count"
+  ) +
+  scale_fill_gradientn(colours = c("#9B72CF", "#009eff", "#ffa61d")) + # 更改配色
+  scale_size_continuous(range = c(4, 8)) +#散点大小范围                  
+  coord_flip() + 
+  theme_bw() + 
+  mytheme + 
+  theme(
+    plot.title = element_text(hjust = 0.5, size = 16, color = "black", face = "bold"), # 标题颜色和样式
+    axis.title.y = element_text(size = 20, color = "darkred"), # y轴标题颜色
+    axis.title.x = element_text(size = 10, color = "darkgreen"), # x轴标题颜色
+    axis.text.x = element_text(size = 12, color = "black"), # x轴标签颜色
+    axis.text.y = element_text(size = 12, color = "black"), # y轴标签颜色
+    legend.title = element_text(size = 10, color = "#9B72CF"), # 图例标题颜色
+    legend.text = element_text(size = 10, color = "brown") # 图例标签颜色
+  ) +
+  scale_x_discrete(labels = function(dat) str_wrap(dat, width = 50)) # 通路名自动换行
+
+pdf(file = "AL_KEGG.pdf",width = 8.5,height =7)
+print(p_kegg)
+dev.off()
