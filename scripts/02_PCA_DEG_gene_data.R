@@ -38,7 +38,7 @@ library(qs)
 #-------------------------------------------------------------
 
 # Distribution check across samples (expression should be comparable)
-countdata <- qread(file="./data/coutdata.qs")
+countdata <- qread(file="./data/countdata.qs")
 boxplot(countdata,las =1)
 
 # Map batch tags to study accessions for plot legends
