@@ -1,15 +1,56 @@
+#=============================================================================
+# 10 - Per-cell-type pseudo-bulk volcanoes highlighting the biomarker panels
+#=============================================================================
+# Purpose:
+#   Re-run the pseudo-bulk DESeq2 analysis (same as script 09 - this
+#   script does NOT consume 09's DE lists, it rebuilds them) and plot
+#   faceted per-cell-type volcanoes with the final biomarker panels
+#   highlighted: AL (KIF14, SVIP, ADAM19, CYP2J2, EZH2) and ANL (B3GAT3,
+#   NT5C).
+#
+# Inputs (in-memory objects):
+#   - scemerge_sub : annotated singlet Seurat object (script 07)
+#   - AL_features  : AL biomarker panel, defined in script 09
+#   - ANL_features : ANL biomarker panel - NOT defined by any committed
+#     script; define interactively first:
+#     ANL_features <- c("B3GAT3", "NT5C")
+#
+# Outputs:
+#   - AL_vs_Normal_DEGs / ANL_vs_Normal_DEGs : per-cell-type DE tables
+#     (rebuilt here; OVERWRITE script 09's objects of the same name)
+#   - p3 / p5 per section : faceted volcano (p3) and labelled volcano
+#     (p5), rendered to the active device (pdf export commented out)
+#
+# Notes:
+#   - No library() calls: relies on packages attached earlier in the
+#     session (Seurat -> ggplot2; tidyverse -> dplyr, purrr::map,
+#     tibble; ggrepel for geom_text_repel).
+#   - Variable reuse: dt / sig / p / p2 / p3 / p5 / mycol are OVERWRITTEN
+#     by the ANL section - view or export the AL plots before sourcing it.
+#   - Volcano y-axis is -log10(p_val) (nominal p); the p5 label nudge
+#     uses p_val_adj with a hard-coded y offset of 150.
+#   - ANL vlines are drawn at +/-0.5 although the ANL DE threshold is
+#     0.25 (visual guide only - the direction column used 0.25).
+#=============================================================================
+
+#-------------------------------------------------------------
+#   01 Pseudo-bulk aggregation and per-cell-type DE (AL / ANL vs Normal)
+#-------------------------------------------------------------
 # change date
-pseudo_scemerge_sub <- AggregateExpression(scemerge_sub, assays = "RNA", 
+pseudo_scemerge_sub <- AggregateExpression(scemerge_sub, assays = "RNA",
                                    return.seurat = T, 
                                    group.by = c("groups", "samples", "CellType"))
 
 # add group name
+# Identity per pseudo-sample: "<CellType>_<group>" (e.g. "fibroblasts_AL")
 pseudo_scemerge_sub$celltype.group <- paste(pseudo_scemerge_sub$CellType, 
                                            pseudo_scemerge_sub$groups, sep = "_")
 
 Idents(pseudo_scemerge_sub) <- "celltype.group"
 
 # DE function
+# Pseudo-bulk DE (DESeq2) between two identities. Unlike script 09's
+# copy, the gsub pattern below also strips the "_ANL" suffix correctly.
 run_DESeq2_markers <- function(
     obj,ident1,ident2,logFC_cutoff = 0.5,p_cutoff = 0.05,test = "DESeq2") {
   FindMarkers(
@@ -65,7 +106,11 @@ ANL_vs_Normal_DEGs <- map(
 )
 names(ANL_vs_Normal_DEGs) <- celltypes
 
+#-------------------------------------------------------------
+#   02 AL panel volcano: all DE genes grey, panel genes coloured
+#-------------------------------------------------------------
 # AL
+# Stack the 8 per-cell-type DE tables into one long table
 fb_AL <- AL_vs_Normal_DEGs[["fibroblasts"]]
 KC_AL <- AL_vs_Normal_DEGs[["keratinocytes"]]
 vec_AL <- AL_vs_Normal_DEGs[["vascular endothelial cells"]]
@@ -80,7 +125,7 @@ dt <- rbind(fb_AL,KC_AL,vec_AL,sc_AL,mu_AL,lec_AL,mc_AL,T_AL)
 dt$celltype <- factor(dt$celltype, levels = unique(dt$celltype))
 
 sig <- dt %>%
-  filter(gene %in% AL_features)
+  filter(gene %in% AL_features)   # AL panel from script 09
 
 p <- ggplot()+
   geom_point(data = dt, aes(x = avg_log2FC, y = -log10(p_val)),
@@ -97,42 +142,45 @@ p2 <- p1 +
 mycol<- c('#c0322f', '#26aee7', '#96ca39', '#51aa44', '#f7bcd0', 
            '#f1bd58', '#68c2b2',"#3565ab")
 
-#参数美化：
+# Styling
 p3<- p2 +
-  geom_vline(xintercept = c(-0.5, 0.5), 
-             size= 0.5, color = "grey50", lty = 'dashed')+ #添加阈值线
-  scale_color_manual(values = mycol)+ #更改配色
+  geom_vline(xintercept = c(-0.5, 0.5),
+             size= 0.5, color = "grey50", lty = 'dashed')+ # threshold lines
+  scale_color_manual(values = mycol)+ # colour scale
   theme_bw()+
   theme(
-    legend.position = 'none', #去掉图例
-    panel.grid = element_blank(), #去掉背景网格
-    axis.text = element_text(size = 10), #坐标轴标签大小
-    axis.text.x = element_text(angle = 45, vjust = 0.8), #x轴标签旋转
-    strip.text.x = element_text(size = 10, face = 'bold') #加粗分面标题
+    legend.position = 'none', # remove legend
+    panel.grid = element_blank(), # remove background grid
+    axis.text = element_text(size = 10), # axis label size
+    axis.text.x = element_text(angle = 45, vjust = 0.8), # rotate x-axis labels
+    strip.text.x = element_text(size = 10, face = 'bold') # bold facet titles
   )
 p3
 
 p5<- p3 +
   geom_text_repel(
     data= sig,
-    aes(x = avg_log2FC, y = -log10(p_val), 
+    aes(x = avg_log2FC, y = -log10(p_val),
         label= gene, color = celltype),
     fontface= 'italic',
     seed= 233,
     size= 3,
-    min.segment.length = 0, #始终为标签添加指引线段；若不想添加线段，则改为Inf
-    force= 12, #重叠标签间的排斥力
-    force_pull= 2, #标签和数据点间的吸引力
-    box.padding = 0.1, #标签周边填充量，默认单位为行
-    max.overlaps = Inf, ##排斥重叠过多标签，设置为Inf则可以保持始终显示所有标签
-    segment.linetype = 3, #线段类型,1为实线,2-6为不同类型虚线
-    segment.alpha = 0.5, #线段不透明度
-    nudge_y= 150 - (-log10(sig$p_val_adj)), #标签x轴起始位置
-    direction= "y", #按y轴调整标签位置方向，若想水平对齐则为x
-    hjust= 0.5 #0右对齐，1左对齐，0.5居中
+    min.segment.length = 0, # always draw guide segments; set to Inf to hide them
+    force= 12, # repulsion force between overlapping labels
+    force_pull= 2, # attraction between label and data point
+    box.padding = 0.1, # label padding, unit = lines by default
+    max.overlaps = Inf, # Inf keeps all labels visible regardless of overlap
+    segment.linetype = 3, # segment type: 1 solid, 2-6 dashed variants
+    segment.alpha = 0.5, # segment transparency
+    nudge_y= 150 - (-log10(sig$p_val_adj)), # label y starting position
+    direction= "y", # adjust label positions along y; use "x" to align horizontally
+    hjust= 0.5 # 0 = right-aligned, 1 = left-aligned, 0.5 = centred
   )
 p5
 
+#-------------------------------------------------------------
+#   03 ANL panel volcano (reuses dt / sig / p3 / p5 - see header note)
+#-------------------------------------------------------------
 # ANL
 
 
@@ -150,7 +198,7 @@ dt <- rbind(fb_ANL,KC_ANL,vec_ANL,sc_ANL,mu_ANL,lec_ANL,mc_ANL,T_ANL)
 dt$celltype <- factor(dt$celltype, levels = unique(dt$celltype))
 
 sig <- dt %>%
-  filter(gene %in% ANL_features)
+  filter(gene %in% ANL_features)  # ANL panel - must be defined first (see header)
 
 p <- ggplot()+
   geom_point(data = dt, aes(x = avg_log2FC, y = -log10(p_val)),
@@ -167,38 +215,38 @@ p2 <- p1 +
 mycol<- c('#c0322f', '#26aee7', '#96ca39', '#51aa44', '#f7bcd0', 
            '#f1bd58', '#68c2b2',"#3565ab")
 
-#参数美化：
+# Styling
 p3<- p2 +
-  geom_vline(xintercept = c(-0.5, 0.5), 
-             size= 0.5, color = "grey50", lty = 'dashed')+ #添加阈值线
-  scale_color_manual(values = mycol)+ #更改配色
+  geom_vline(xintercept = c(-0.5, 0.5),
+             size= 0.5, color = "grey50", lty = 'dashed')+ # threshold lines
+  scale_color_manual(values = mycol)+ # colour scale
   theme_bw()+
   theme(
-    legend.position = 'none', #去掉图例
-    panel.grid = element_blank(), #去掉背景网格
-    axis.text = element_text(size = 10), #坐标轴标签大小
-    axis.text.x = element_text(angle = 45, vjust = 0.8), #x轴标签旋转
-    strip.text.x = element_text(size = 10, face = 'bold') #加粗分面标题
+    legend.position = 'none', # remove legend
+    panel.grid = element_blank(), # remove background grid
+    axis.text = element_text(size = 10), # axis label size
+    axis.text.x = element_text(angle = 45, vjust = 0.8), # rotate x-axis labels
+    strip.text.x = element_text(size = 10, face = 'bold') # bold facet titles
   )
 p3
 
 p5<- p3 +
   geom_text_repel(
     data= sig,
-    aes(x = avg_log2FC, y = -log10(p_val), 
+    aes(x = avg_log2FC, y = -log10(p_val),
         label= gene, color = celltype),
     fontface= 'italic',
     seed= 233,
     size= 3,
-    min.segment.length = 0, #始终为标签添加指引线段；若不想添加线段，则改为Inf
-    force= 12, #重叠标签间的排斥力
-    force_pull= 2, #标签和数据点间的吸引力
-    box.padding = 0.1, #标签周边填充量，默认单位为行
-    max.overlaps = Inf, ##排斥重叠过多标签，设置为Inf则可以保持始终显示所有标签
-    segment.linetype = 3, #线段类型,1为实线,2-6为不同类型虚线
-    segment.alpha = 0.5, #线段不透明度
-    nudge_y= 150 - (-log10(sig$p_val_adj)), #标签x轴起始位置
-    direction= "y", #按y轴调整标签位置方向，若想水平对齐则为x
-    hjust= 0.5 #0右对齐，1左对齐，0.5居中
+    min.segment.length = 0, # always draw guide segments; set to Inf to hide them
+    force= 12, # repulsion force between overlapping labels
+    force_pull= 2, # attraction between label and data point
+    box.padding = 0.1, # label padding, unit = lines by default
+    max.overlaps = Inf, # Inf keeps all labels visible regardless of overlap
+    segment.linetype = 3, # segment type: 1 solid, 2-6 dashed variants
+    segment.alpha = 0.5, # segment transparency
+    nudge_y= 150 - (-log10(sig$p_val_adj)), # label y starting position
+    direction= "y", # adjust label positions along y; use "x" to align horizontally
+    hjust= 0.5 # 0 = right-aligned, 1 = left-aligned, 0.5 = centred
   )
 p5

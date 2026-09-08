@@ -25,11 +25,10 @@
 #   - Figures rendered to the active device (pdf export commented out)
 #
 # Notes:
-#   - BUG (left as-is to preserve recorded results): the gsub pattern
-#     "_(AL|Normal)$" in run_DESeq2_markers does not match "_ANL", so
-#     the ANL DE tables keep the "_ANL" suffix in the celltype column
-#     (e.g. "fibroblasts_ANL"). Script 10's copy of the function uses
-#     the fixed pattern "_(AL|Normal|ANL)$".
+#   - FIXED: the gsub pattern in run_DESeq2_markers now strips "_ANL"
+#     as well ("_(AL|Normal|ANL)$"); previously the ANL DE tables kept
+#     the "_ANL" suffix in the celltype column (e.g.
+#     "fibroblasts_ANL"). Matches script 10's copy of the function.
 #   - ANL_features is never defined in any committed script; script 10
 #     filters on it and errors unless it is defined interactively first
 #     (ANL_features <- c("B3GAT3", "NT5C")).
@@ -110,7 +109,8 @@ Idents(pseudo_scemerge_sub) <- "celltype.group"
 
 # DE function
 # Pseudo-bulk DE: DESeq2 on the aggregated counts of two identities.
-# NOTE: the gsub pattern below misses "_ANL" (see header note).
+# The gsub strips the "_AL" / "_ANL" / "_Normal" suffix from ident1
+# (see header note - "_ANL" was previously missed).
 run_DESeq2_markers <- function(
     obj,ident1,ident2,logFC_cutoff = 0.5,p_cutoff = 0.05,test = "DESeq2") {
   FindMarkers(
@@ -127,7 +127,7 @@ run_DESeq2_markers <- function(
       )
     ) %>%
     mutate(
-      celltype = gsub("_(AL|Normal)$", "", ident1),
+      celltype = gsub("_(AL|Normal|ANL)$", "", ident1),
       comparison = paste0(ident1, "_vs_", ident2)
     )
 }
